@@ -1,0 +1,5 @@
+# Environment & Secret Variables
+.env
+.langgraph_api/
+__pycache__/
+faiss_index/
