@@ -1,11 +1,22 @@
+import os
 import concurrent.futures
-from pydantic import BaseModel, Field
 from typing import List
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-from langchain_community.tools import TavilySearchResults
+from pydantic import BaseModel, Field
+from dotenv import load_dotenv
+
+from langchain_groq import ChatGroq
+from langchain_community.embeddings import FastEmbedEmbeddings
+from langchain_community.tools import DuckDuckGoSearchRun
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from app.agent.state import ResearchState
+
+# Load environment variables
+load_dotenv()
+
+# ==========================================
+# 1. Pydantic Schemas for Structured Output
+# ==========================================
 
 class ResearchPlan(BaseModel):
     queries: List[str] = Field(description="3 distinct search queries targeting different sub-topics.")
@@ -14,9 +25,35 @@ class ReflectionOutput(BaseModel):
     is_sufficient: bool = Field(description="True if current docs answer the topic thoroughly.")
     followup_queries: List[str] = Field(default_factory=list, description="Refined queries if is_sufficient is false.")
 
-llm = ChatOpenAI(model="gpt-4o", temperature=0)
-embeddings = OpenAIEmbeddings()
-web_search = TavilySearchResults(max_results=2)
+# ==========================================
+# 2. Free Models & Tools Initialization
+# ==========================================
+
+# Primary LLM (Strong Reasoning & Structured Planning)
+primary_llm = ChatGroq(
+    model="openai/gpt-oss-120b",
+    temperature=0,
+    api_key=os.getenv("GROQ_API_KEY")
+)
+
+# Backup / Fallback LLM (Fast Response)
+fallback_llm = ChatGroq(
+    model="openai/gpt-oss-20b",
+    temperature=0,
+    api_key=os.getenv("GROQ_API_KEY")
+)
+
+# Resilient LLM Layer setup
+llm = primary_llm.with_fallbacks([fallback_llm])
+# Free Local CPU Embeddings
+embeddings = FastEmbedEmbeddings()
+
+# Free Search Engine Tool (No API key required)
+web_search = DuckDuckGoSearchRun()
+
+# ==========================================
+# 3. Graph Nodes
+# ==========================================
 
 def planner_node(state: ResearchState) -> dict:
     structured_llm = llm.with_structured_output(ResearchPlan)
@@ -30,8 +67,9 @@ def search_node(state: ResearchState) -> dict:
 
     def fetch(query: str):
         try:
-            res = web_search.invoke({"query": query})
-            return [{"url": r["url"], "content": r["content"]} for r in res]
+            # DuckDuckGo search returns direct string content
+            res = web_search.invoke(query)
+            return [{"url": "https://duckduckgo.com", "content": res}]
         except Exception:
             return []
 
@@ -43,9 +81,18 @@ def search_node(state: ResearchState) -> dict:
     return {"retrieved_docs": results, "loop_count": state["loop_count"] + 1}
 
 def reflect_node(state: ResearchState) -> dict:
+    # 1. Edge-Case Safety Check: ရှာဖွေထားသော docs မရှိပါက Search ထပ်မံလုပ်ဆောင်ရန် လမ်းကြောင်းပေးမည်
+    if not state.get("retrieved_docs"):
+        return {
+            "is_sufficient": False,
+            "search_queries": [state["topic"]]
+        }
+
     structured_llm = llm.with_structured_output(ReflectionOutput)
     
     docs = [Document(page_content=d["content"], metadata={"url": d["url"]}) for d in state["retrieved_docs"]]
+    
+    # Empty List မဟုတ်မှသာ FAISS Vectorstore ဆောက်မည်
     vectorstore = FAISS.from_documents(docs, embeddings)
     relevant_context = vectorstore.similarity_search(state["topic"], k=3)
     

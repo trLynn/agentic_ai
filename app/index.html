@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head><title>AI Research Agent</title></head>
+<body>
+    <h2>Production AI Research Agent</h2>
+    <input type="text" id="topic" placeholder="Enter topic..." size="50"/>
+    <button onclick="startResearch()">Start Research</button>
+    <button onclick="resumeResearch()">Approve & Resume</button>
+    <pre id="log"></pre>
+
+    <script>
+        const thread_id = "user_session_" + Math.random().toString(36).substring(7);
+
+        async function startResearch() {
+            const topic = document.getElementById("topic").value;
+            const response = await fetch('/api/v1/research/stream', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({topic, thread_id})
+            });
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            while (true) {
+                const {value, done} = await reader.read();
+                if (done) break;
+                document.getElementById("log").innerText += decoder.decode(value);
+            }
+        }
+
+        async function resumeResearch() {
+            const response = await fetch(`/api/v1/research/resume?thread_id=${thread_id}`, {method: 'POST'});
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            while (true) {
+                const {value, done} = await reader.read();
+                if (done) break;
+                document.getElementById("log").innerText += decoder.decode(value);
+            }
+        }
+    </script>
+</body>
+</html>
