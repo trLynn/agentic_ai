@@ -1,8 +1,15 @@
+import sqlite3
+from pathlib import Path
 from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.types import Send
+
 from app.agent.state import ResearchState
 from app.agent.nodes import planner_node, search_node, reflect_node, synthesizer_node
 from app.agent.edges import route_next
+
+# SQLite database path for state persistence
+DB_PATH = Path(__file__).resolve().parent.parent.parent / "checkpoints.db"
 
 def build_research_graph():
     graph = StateGraph(ResearchState)
@@ -29,13 +36,21 @@ def build_research_graph():
     )
     graph.add_edge("synthesizer", END)
     
-    # 1. Memory Checkpointer
-    checkpointer = MemorySaver()
+    # 1. Persistent SQLite Checkpointer (replaces in-memory MemorySaver)
+    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+    checkpointer = SqliteSaver(conn)
     
-    # 2. Compile with Human-in-the-Loop Interrupt before final synthesis
+    # 2. Compile graph with Checkpointer and Human-in-the-Loop Interrupt
     return graph.compile(
         checkpointer=checkpointer,
         interrupt_before=["synthesizer"]
     )
+    
+def continue_to_search(state: ResearchState):
+    # Sub-queries အားလုံးကို Parallel Search Node များဆီသို့ ပြိုင်တူ ပို့ဆောင်ခြင်း
+    return [Send("search", {"search_query": q}) for q in state["sub_queries"]]
+
+# graph builder တွင် conditional edges ချိတ်ဆက်ခြင်း
+graph.add_conditional_edges("planner", continue_to_search, ["search"])
 
 research_agent = build_research_graph()

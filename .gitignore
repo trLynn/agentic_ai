@@ -1,5 +1,22 @@
-# Environment & Secret Variables
-.env
-.langgraph_api/
+# Python bytecode & Caches
 __pycache__/
-faiss_index/
+*.pyc
+*.pyo
+
+# Environment Secrets
+.env
+.env.*
+
+# LangGraph Local State & Checkpoint Files (Pickle)
+*.pckl
+.langgraph_*
+checkpoints.db
+
+# Virtual Environments
+.venv/
+venv/
+env/
+
+# IDE & OS System Files
+.vscode/
+.DS_Store

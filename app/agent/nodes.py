@@ -61,24 +61,32 @@ def planner_node(state: ResearchState) -> dict:
     res: ResearchPlan = structured_llm.invoke(prompt)
     return {"search_queries": res.queries, "loop_count": 0}
 
-def search_node(state: ResearchState) -> dict:
-    queries = state["search_queries"]
-    results = []
+async def search_node(state):
+    query = state.get("search_query", state["topic"])
+    retrieved_docs = []
+    
+    # 1. Multi-Source Search (DuckDuckGo + ArXiv Paper Search ပြိုင်တူ မေးမြန်းခြင်း)
+    web_results = search_tool.run(query)
+    arxiv_papers = search_arxiv(query, max_results=2)
+    
+    # ArXiv Papers ရလဒ်များ ထည့်သွင်းခြင်း
+    for paper in arxiv_papers:
+        retrieved_docs.append({"source": "ArXiv Academic", "content": paper})
+        
+    # 2. Web Scraping (DuckDuckGo မှရသော Links/Snippets များကို Deep Scrape ပြုလုပ်ခြင်း)
+    # web_results ထဲတွင် ပါရှိသော URL များထဲမှ ထိပ်ဆုံး URL ကို Deep Scrape လုပ်ခြင်း
+    urls = [word for word in web_results.split() if word.startswith("http://") or word.startswith("https://")]
+    
+    if urls:
+        scraped_text = await scrape_web_page(urls[0])
+        if scraped_text:
+            retrieved_docs.append({"source": urls[0], "content": scraped_text})
+            
+    # Scraping သီးသန့် မရခဲ့ပါက Web Snippet အား Fallback အဖြစ် သုံးခြင်း
+    if not retrieved_docs:
+        retrieved_docs.append({"source": "DuckDuckGo Web", "content": web_results})
 
-    def fetch(query: str):
-        try:
-            # DuckDuckGo search returns direct string content
-            res = web_search.invoke(query)
-            return [{"url": "https://duckduckgo.com", "content": res}]
-        except Exception:
-            return []
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
-        futures = [executor.submit(fetch, q) for q in queries]
-        for f in concurrent.futures.as_completed(futures):
-            results.extend(f.result())
-
-    return {"retrieved_docs": results, "loop_count": state["loop_count"] + 1}
+    return {"retrieved_docs": retrieved_docs}
 
 def reflect_node(state: ResearchState) -> dict:
     # 1. Edge-Case Safety Check: ရှာဖွေထားသော docs မရှိပါက Search ထပ်မံလုပ်ဆောင်ရန် လမ်းကြောင်းပေးမည်

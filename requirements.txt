@@ -1,3 +1,27 @@
+# Core Web Framework & Server
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+
+# LangGraph & LangChain Framework
+langgraph
+langchain-core
+langchain-community
+langchain-groq
+
+# Retrieval, Embeddings & VectorStore
+faiss-cpu
+fastembed
+
+# Search Tools
+duckduckgo-search
+
+# Evaluation & Metrics
+ragas
+datasets
+
+# OpenTelemetry Observability
 opentelemetry-api==1.42.1
 opentelemetry-sdk==1.42.1
 opentelemetry-proto==1.42.1
@@ -5,3 +29,9 @@ opentelemetry-exporter-otlp-proto-common==1.42.1
 opentelemetry-exporter-otlp-proto-grpc==1.42.1
 opentelemetry-exporter-otlp-proto-http==1.42.1
 opentelemetry-exporter-prometheus==0.63b1
+
+beautifulsoup4
+httpx
+arxiv
+
+slowapi
