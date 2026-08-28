@@ -29,10 +29,18 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
-# Request Schema
+# ==========================================
+# Request Schemas
+# ==========================================
+
 class QueryRequest(BaseModel):
     topic: str
     thread_id: str = "default_session"
+
+
+class ResumeRequest(BaseModel):
+    thread_id: str
+    feedback: str | None = None
 
 
 # ==========================================
@@ -44,7 +52,6 @@ async def serve_ui():
     """Serves index.html UI at the root path."""
     html_path = BASE_DIR / "app" / "index.html"
     if not html_path.exists():
-        # Fallback to project root if not found in app directory
         html_path = BASE_DIR / "index.html"
         
     if not html_path.exists():
@@ -83,9 +90,17 @@ async def stream_research(request_obj: Request, request: QueryRequest):
 
 @app.post("/api/v1/research/resume")
 @limiter.limit("10/minute")
-async def resume_research(request_obj: Request, thread_id: str):
-    """Resumes Graph execution following Human Interruption approval."""
-    config = {"configurable": {"thread_id": thread_id}}
+async def resume_research(request_obj: Request, body: ResumeRequest):
+    """Resumes Graph execution following Human Interruption with optional state feedback."""
+    config = {"configurable": {"thread_id": body.thread_id}}
+    
+    # Update graph state if dynamic human feedback is provided
+    if body.feedback:
+        research_agent.update_state(
+            config,
+            {"human_feedback": body.feedback},
+            as_node="reflect"
+        )
     
     async def event_generator():
         async for event in research_agent.astream(None, config=config):
