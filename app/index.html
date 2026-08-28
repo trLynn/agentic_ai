@@ -4,259 +4,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enterprise AI Research Agent</title>
+    <link rel="stylesheet" href="/static/css/style.css">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <style>
-        :root {
-            --bg-color: #0f172a;
-            --card-bg: #1e293b;
-            --text-color: #f8fafc;
-            --accent-color: #38bdf8;
-            --accent-hover: #0284c7;
-            --border-color: #334155;
-            --success-color: #22c55e;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            margin: 0;
-            padding: 2rem;
-            display: flex;
-            justify-content: center;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 900px;
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 2rem;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-        }
-
-        h2 {
-            margin-top: 0;
-            color: var(--accent-color);
-            border-bottom: 1px solid var(--border-color);
-            padding-bottom: 0.75rem;
-        }
-
-        .session-info {
-            font-size: 0.85rem;
-            color: #94a3b8;
-            margin-bottom: 1.5rem;
-        }
-
-        .input-group {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 1.5rem;
-        }
-
-        input[type="text"] {
-            flex: 1;
-            padding: 0.75rem 1rem;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background: #0f172a;
-            color: #fff;
-            font-size: 1rem;
-            outline: none;
-        }
-
-        input[type="text"]:focus {
-            border-color: var(--accent-color);
-        }
-
-        button {
-            padding: 0.75rem 1.25rem;
-            border: none;
-            border-radius: 6px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background 0.2s ease;
-        }
-
-        .btn-primary {
-            background-color: var(--accent-color);
-            color: #0f172a;
-        }
-
-        .btn-primary:hover {
-            background-color: var(--accent-hover);
-        }
-
-        .btn-success {
-            background-color: var(--success-color);
-            color: #0f172a;
-        }
-
-        .btn-success:hover {
-            background-color: #16a34a;
-        }
-
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        #output {
-            background: #0f172a;
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 1.5rem;
-            min-height: 250px;
-            max-height: 600px;
-            overflow-y: auto;
-            line-height: 1.6;
-        }
-
-        #output h1, #output h2, #output h3 {
-            color: var(--accent-color);
-        }
-
-        #output code {
-            background: #1e293b;
-            padding: 0.2rem 0.4rem;
-            border-radius: 4px;
-            font-family: monospace;
-        }
-
-        #output pre {
-            background: #1e293b;
-            padding: 1rem;
-            border-radius: 6px;
-            overflow-x: auto;
-        }
-
-        #output ul {
-            padding-left: 1.5rem;
-        }
-
-        .status-badge {
-            display: inline-block;
-            padding: 0.25rem 0.5rem;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            font-weight: bold;
-            margin-bottom: 1rem;
-            background: #334155;
-            color: #f8fafc;
-        }
-    </style>
 </head>
 <body>
 
     <div class="container">
-        <h2>Production AI Research Agent</h2>
+        <div class="header-action">
+            <h2>Production AI Research Agent</h2>
+            <button class="btn-purple" id="btn-download" onclick="downloadReport()" disabled>Download (.md)</button>
+        </div>
+
         <div class="session-info">
             Session Thread ID: <span id="thread-display" style="color: var(--accent-color);"></span>
         </div>
 
         <div class="input-group">
-            <input type="text" id="topic" placeholder="Enter research topic (e.g., Federated Learning in Finance)..." />
-            <button class="btn-primary" id="btn-start" onclick="startResearch()">Start Research</button>
-            <button class="btn-success" id="btn-resume" onclick="resumeResearch()">Approve & Resume</button>
+            <div class="row">
+                <input type="text" id="topic" placeholder="Enter research topic (e.g., Federated Learning in Finance)..." />
+                <button class="btn-primary" id="btn-start" onclick="startResearch()">Start Research</button>
+            </div>
+            <div class="row">
+                <input type="text" id="feedback" placeholder="Optional feedback for synthesizer (e.g., Focus on security aspects)..." />
+                <button class="btn-success" id="btn-resume" onclick="resumeResearch()">Approve & Resume</button>
+            </div>
         </div>
 
         <div id="status" class="status-badge">System Ready</div>
         <div id="output">Waiting for query execution...</div>
     </div>
 
-    <script>
-        const thread_id = "user_session_" + Math.random().toString(36).substring(2, 9);
-        document.getElementById("thread-display").innerText = thread_id;
-
-        let rawReportText = "";
-
-        function setStatus(text, color = "#334155") {
-            const statusEl = document.getElementById("status");
-            statusEl.innerText = text;
-            statusEl.style.backgroundColor = color;
-        }
-
-        function setButtonsDisabled(disabled) {
-            document.getElementById("btn-start").disabled = disabled;
-            document.getElementById("btn-resume").disabled = disabled;
-        }
-
-        async function startResearch() {
-            const topic = document.getElementById("topic").value.trim();
-            if (!topic) {
-                alert("Please enter a research topic.");
-                return;
-            }
-
-            rawReportText = "";
-            document.getElementById("output").innerHTML = "Starting initial agent graph execution...";
-            setButtonsDisabled(true);
-            setStatus("Executing Agent Workflow...", "#0284c7");
-
-            try {
-                const response = await fetch('/api/v1/research/stream', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({topic, thread_id})
-                });
-
-                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
-
-                const reader = response.body.getReader();
-                const decoder = new TextDecoder();
-
-                while (true) {
-                    const {value, done} = await reader.read();
-                    if (done) break;
-                    
-                    const chunk = decoder.decode(value);
-                    rawReportText += chunk;
-                    
-                    document.getElementById("output").innerHTML = marked.parse(rawReportText);
-                }
-
-                setStatus("Awaiting Human Approval (Interrupted)", "#eab308");
-            } catch (err) {
-                document.getElementById("output").innerText = `Error: ${err.message}`;
-                setStatus("Execution Error", "#ef4444");
-            } finally {
-                setButtonsDisabled(false);
-            }
-        }
-
-        async function resumeResearch() {
-            setButtonsDisabled(true);
-            setStatus("Resuming Final Synthesis...", "#16a34a");
-
-            try {
-                const response = await fetch(`/api/v1/research/resume?thread_id=${thread_id}`, {
-                    method: 'POST'
-                });
-
-                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
-
-                const reader = response.body.getReader();
-                const decoder = new TextDecoder();
-
-                while (true) {
-                    const {value, done} = await reader.read();
-                    if (done) break;
-                    
-                    const chunk = decoder.decode(value);
-                    rawReportText += chunk;
-                    
-                    document.getElementById("output").innerHTML = marked.parse(rawReportText);
-                }
-
-                setStatus("Research Completed", "#22c55e");
-            } catch (err) {
-                document.getElementById("output").innerText += `\nError on Resume: ${err.message}`;
-                setStatus("Resume Error", "#ef4444");
-            } finally {
-                setButtonsDisabled(false);
-            }
-        }
-    </script>
+    <script src="/static/js/app.js"></script>
 </body>
 </html>

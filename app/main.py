@@ -7,7 +7,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -27,6 +29,20 @@ app = FastAPI(
 # Attach rate limiter to app state and exception handler
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# Add CORS Middleware for cross-origin client handling
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Mount static directory for JS and CSS assets
+static_dir = BASE_DIR / "app" / "static"
+if static_dir.exists():
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 
 # ==========================================
@@ -75,16 +91,17 @@ async def health_check():
 @app.post("/api/v1/research/stream")
 @limiter.limit("5/minute")
 async def stream_research(request_obj: Request, request: QueryRequest):
-    """Streams graph execution node updates via SSE (Rate limited to 5 req/min)."""
     async def event_generator():
         config = {"configurable": {"thread_id": request.thread_id}}
         inputs = {"topic": request.topic}
         
-        # Stream Node Updates from LangGraph
-        async for event in research_agent.astream(inputs, config=config):
-            for node, output in event.items():
-                yield f"data: Node '{node}' completed.\n\n"
-                
+        # Token-level Streaming using astream_events
+        async for event in research_agent.astream_events(inputs, config=config, version="v2"):
+            if event["event"] == "on_chat_model_stream":
+                chunk = event["data"]["chunk"].content
+                if chunk:
+                    yield f"data: {chunk}\n\n"
+                    
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
